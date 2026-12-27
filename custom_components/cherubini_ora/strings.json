@@ -1,0 +1,36 @@
+{
+  "title": "Cherubini ORA WRX",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Cherubini META",
+        "description": "Use the system username from META → Settings → User profile → User access. Signing in may disconnect the phone app.",
+        "data": {"username": "System username (vrt@…)", "password": "Password"}
+      },
+      "reauth_confirm": {
+        "title": "Sign in to META again",
+        "description": "Enter the credentials for the same META system user.",
+        "data": {"username": "System username", "password": "Password"}
+      }
+    },
+    "error": {
+      "invalid_auth": "Check the META system username and password.",
+      "cannot_connect": "META did not return a valid response. Check the system username and connection.",
+      "no_devices": "No ORA awnings were found. Check this user's device access."
+    },
+    "abort": {
+      "already_configured": "This META user is already configured.",
+      "wrong_account": "Use the original META system username.",
+      "reauth_successful": "Signed in again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Awning direction",
+        "description": "Select awnings where META 100% should mean closed in Home Assistant. This also reverses open and close.",
+        "data": {"inverted": "Reverse direction"}
+      }
+    }
+  }
+}
