@@ -136,10 +136,12 @@ class MetaClient:
             raise MetaError("Cannot reach META") from err
         try:
             data = json.loads(raw)
-        except (ValueError, UnicodeError):
+        except (ValueError, RecursionError):
             if path == CONTROL and raw.strip().lower() in (b"", b"ok"):
                 return None
             raise MetaError("Invalid META response") from None
+        if data is False:
+            raise MetaError("META rejected the request")
         if isinstance(data, dict) and (
             data.get("error") or data.get("success") is False
         ):
@@ -174,6 +176,8 @@ class MetaClient:
                 or not token.strip()
             ):
                 raise LoginError("No valid session")
+            if not token.isascii() or not token.isprintable():
+                raise MetaError("Invalid session token")
             base = endpoint(data.get("CloudServerURL") or HOST)
             try:
                 status = await self._post(STATUS, {}, token, base)

@@ -140,3 +140,44 @@ async def test_core(tmp_path, monkeypatch):
         assert await hass.config_entries.async_unload(entry.entry_id)
     finally:
         await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed", [False, True])
+async def test_stop_overtakes_movement(failed):
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.cherubini_ora import OraCoordinator
+    from custom_components.cherubini_ora.api import MetaError
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def command(motor, level):
+        if level is not None:
+            started.set()
+            await release.wait()
+            if failed:
+                raise MetaError()
+
+    coordinator = OraCoordinator(MagicMock(), MagicMock(), MagicMock())
+    coordinator.client.command = command
+    coordinator.data = {"one": MagicMock(online=True)}
+    coordinator.config_entry.async_create_background_task.side_effect = (
+        lambda hass, coro, name: coro.close()
+    )
+    movement = asyncio.create_task(coordinator.move("one", 80))
+    await asyncio.wait_for(started.wait(), 1)
+    await coordinator.move("one", None)
+    stopped = coordinator.pending["one"]
+    assert stopped[0] is None
+    release.set()
+    if failed:
+        with pytest.raises(HomeAssistantError):
+            await movement
+    else:
+        await movement
+    assert coordinator.pending["one"] == stopped

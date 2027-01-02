@@ -153,3 +153,20 @@ def test_parse():
 def test_origin(url):
     with pytest.raises(MetaError):
         endpoint(url)
+
+
+@pytest.mark.asyncio
+async def test_invalid_token_never_sent():
+    api, post = client(*login("token\r\nInjected: value"))
+    with pytest.raises(MetaError, match="Invalid session token"):
+        await api.dashboard()
+    assert post.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_negative_command_response():
+    api, post = client(*login("a"), (200, [row()]), (200, False))
+    motor = next(iter((await api.dashboard()).values()))
+    with pytest.raises(MetaError):
+        await api.command(motor, 80)
+    assert post.call_count == 4

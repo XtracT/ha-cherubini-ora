@@ -34,6 +34,7 @@ class OraCoordinator(DataUpdateCoordinator[dict[str, Motor]]):
         self.client = client
         self.pending = {}
         self.busy = set()
+        self._latest_command = {}
 
     async def _async_update_data(self):
         try:
@@ -60,14 +61,18 @@ class OraCoordinator(DataUpdateCoordinator[dict[str, Motor]]):
         motor = self.data.get(key)
         if not motor or not motor.online or not self.last_update_success:
             raise HomeAssistantError("Awning unavailable")
-        if key in self.busy and level is not None:
+        if level is not None and (key in self.busy or key in self._latest_command):
             raise HomeAssistantError("A command is already in progress")
         if level is not None:
             self.busy.add(key)
+        # Stop can overtake a movement. Only the newest request owns polling.
+        request = object()
+        self._latest_command[key] = request
         try:
             await self.client.command(motor, level)
         except MetaError as err:
-            self.pending.pop(key, None)
+            if self._latest_command.get(key) is request:
+                self.pending.pop(key, None)
             self.config_entry.async_create_background_task(
                 self.hass, self.async_refresh(), "Check ORA after command failure"
             )
@@ -75,8 +80,13 @@ class OraCoordinator(DataUpdateCoordinator[dict[str, Motor]]):
                 "Command unconfirmed. Check the actual position."
             ) from err
         finally:
+            latest = self._latest_command.get(key) is request
+            if latest:
+                del self._latest_command[key]
             if level is not None:
                 self.busy.discard(key)
+        if not latest:
+            return
         target = 100 if level == 99 else level
         self.pending[key] = (target, monotonic() + (12 if level is None else 120))
         self.update_interval = MOVING
